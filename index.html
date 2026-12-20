@@ -1,0 +1,271 @@
+
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+  <title>建築歷史 AR 展示</title>
+
+  <script src="https://aframe.io/releases/1.5.0/aframe.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-aframe.prod.js"></script>
+  <script src="./alpha-video.js"></script>
+
+  <style>
+    body {
+      margin: 0;
+      overflow: hidden;
+      font-family: sans-serif;
+    }
+
+    #status {
+      position: fixed;
+      z-index: 10;
+      top: 15px;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 10px 16px;
+      border-radius: 20px;
+      background: rgba(0, 0, 0, 0.7);
+      color: white;
+      font-size: 14px;
+      white-space: nowrap;
+    }
+
+    #soundButton {
+      position: fixed;
+      z-index: 20;
+      bottom: 35px;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 14px 26px;
+      border: none;
+      border-radius: 30px;
+      background: #ffffff;
+      color: #222222;
+      font-size: 16px;
+      font-weight: bold;
+      cursor: pointer;
+      box-shadow: 0 3px 12px rgba(0,0,0,0.25);
+    }
+  </style>
+</head>
+
+<body>
+
+  <div id="status">正在準備 AR...</div>
+
+  <button id="soundButton" style="display:none;">
+    開啟聲音
+  </button>
+
+  <a-scene
+    mindar-image="imageTargetSrc: ./assets/targets.mind; autoStart: true;"
+    color-space="sRGB"
+    renderer="colorManagement: true;"
+    vr-mode-ui="enabled: false"
+    device-orientation-permission-ui="enabled: false">
+
+    <a-assets>
+      <video
+        id="buildingVideo"
+        preload="auto"
+        loop
+        muted
+        playsinline
+        webkit-playsinline>
+      </video>
+    </a-assets>
+
+    <a-camera
+      position="0 0 0"
+      look-controls="enabled: false">
+    </a-camera>
+
+    <a-entity mindar-image-target="targetIndex: 0">
+
+      <a-plane
+        id="buildingScreen"
+        position="0 0.28125 0"
+        rotation="90 0 0"
+        width="5"
+        height="2.8125"
+        material="
+          shader: alpha-packed;
+          src: #buildingVideo;
+          transparent: true;
+          side: double;
+          depthWrite: false;
+        ">
+      </a-plane>
+
+    </a-entity>
+
+  </a-scene>
+
+  <script>
+
+    // 1. 讀取 QR Code 參數
+
+    const params = new URLSearchParams(window.location.search);
+    const box = params.get('box') || '1';
+
+    // 2. 目前已完成的測試影片
+
+    const videoFiles = {
+  '1': './assets/object1-packed.mp4',
+  '2': './assets/object2-packed.mp4',
+  '3': './assets/object3-packed.mp4'
+};
+
+    const video = document.querySelector('#buildingVideo');
+    const status = document.querySelector('#status');
+    const scene = document.querySelector('a-scene');
+    const soundButton = document.querySelector('#soundButton');
+
+    let soundEnabled = false;
+
+    if (!videoFiles[box]) {
+      status.textContent =
+        '目前只有方盒 1 完成透明影片轉檔。';
+
+      throw new Error('目前尚未完成方盒：' + box);
+    }
+
+    // 3. 載入影片
+
+    video.src = videoFiles[box];
+    video.load();
+
+    status.textContent =
+      '方盒 ' + box + '：請對準頂部 Logo';
+
+    // 4. 聲音按鈕功能
+
+    soundButton.addEventListener('click', async () => {
+
+      try {
+
+        if (!soundEnabled) {
+
+          video.muted = false;
+          video.volume = 1;
+
+          await video.play();
+
+          soundEnabled = true;
+          soundButton.textContent = '關閉聲音';
+
+          status.textContent = '聲音已開啟';
+
+          console.log('聲音已開啟');
+
+        } else {
+
+          video.muted = true;
+
+          soundEnabled = false;
+          soundButton.textContent = '開啟聲音';
+
+          status.textContent = '目前為靜音播放';
+
+          console.log('聲音已關閉');
+
+        }
+
+      } catch (error) {
+
+        console.error('聲音啟動失敗：', error);
+
+        status.textContent =
+          '無法開啟聲音，請再點擊一次。';
+
+      }
+
+    });
+
+    // 5. 設定 AR
+
+    function setupAR() {
+
+      const target = document.querySelector(
+        '[mindar-image-target]'
+      );
+
+      if (!target) {
+        status.textContent = '找不到辨識標記';
+        return;
+      }
+
+      video.addEventListener('loadeddata', () => {
+        console.log('Packed MP4 載入完成');
+      });
+
+      video.addEventListener('error', () => {
+        console.error('影片載入失敗', video.error);
+        status.textContent = '影片載入失敗，請檢查檔案。';
+      });
+
+      // 6. Logo 辨識成功
+
+      target.addEventListener('targetFound', async () => {
+
+        console.log('Logo 辨識成功，方盒：' + box);
+
+        status.textContent = '辨識成功！建築動畫播放中';
+
+        // 預設靜音播放
+        soundEnabled = false;
+        video.muted = true;
+
+        soundButton.textContent = '開啟聲音';
+        soundButton.style.display = 'block';
+
+        try {
+
+          video.currentTime = 0;
+          await video.play();
+
+          console.log('影片播放成功');
+
+        } catch (error) {
+
+          console.error('影片播放失敗：', error);
+
+          status.textContent =
+            '播放失敗，請檢查瀏覽器播放權限。';
+
+        }
+
+      });
+
+      // 7. Logo 辨識消失
+
+      target.addEventListener('targetLost', () => {
+
+        video.pause();
+
+        video.muted = true;
+        soundEnabled = false;
+
+        soundButton.textContent = '開啟聲音';
+        soundButton.style.display = 'none';
+
+        status.textContent = '請重新對準 Logo';
+
+        console.log('辨識消失，影片暫停');
+
+      });
+
+    }
+
+    if (scene.hasLoaded) {
+      setupAR();
+    } else {
+      scene.addEventListener('loaded', setupAR, { once: true });
+    }
+
+  </script>
+
+</body>
+</html>
