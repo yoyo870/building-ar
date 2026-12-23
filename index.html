@@ -214,8 +214,8 @@ const chapters = {
 
         try {
 
+          video.playbackRate = 1.25;
           video.currentTime = chapter.time;
-
           await video.play();
 
           status.textContent =
@@ -326,6 +326,7 @@ const chapters = {
         chapterButtons.style.display = 'flex';
 
         try {
+          video.playbackRate = 1.25;
 
           video.currentTime = 0;
 
